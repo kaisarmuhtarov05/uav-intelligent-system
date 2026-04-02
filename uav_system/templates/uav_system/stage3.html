@@ -1,0 +1,156 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 3 — Ұшуды басқару{% endblock %}
+{% block content %}
+
+<div class="stage-header">
+  <div class="stage-number">03</div>
+  <div class="stage-info">
+    <h1>🚁 Ұшуды басқару</h1>
+    <p>PID контроллері және PPO (Reinforcement Learning) алгоритмдерімен нақты уақыт режимінде басқару</p>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title">⚙️ PID Контроллер</div>
+    <table style="font-size:0.8rem;">
+      <tr><td style="color:var(--text);">Kp (Пропорционал)</td><td style="font-family:var(--mono);color:var(--accent);">1.2</td></tr>
+      <tr><td style="color:var(--text);">Ki (Интегралдық)</td><td style="font-family:var(--mono);color:var(--accent);">0.01</td></tr>
+      <tr><td style="color:var(--text);">Kd (Туынды)</td><td style="font-family:var(--mono);color:var(--accent);">0.50</td></tr>
+      <tr><td style="color:var(--text);">Мақсат биіктік</td><td style="font-family:var(--mono);color:var(--accent);">100.0 м</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-title">🤖 PPO (RL)</div>
+    <table style="font-size:0.8rem;">
+      <tr><td style="color:var(--text);">Алгоритм</td><td style="font-family:var(--mono);color:var(--accent2);">Proximal Policy Opt.</td></tr>
+      <tr><td style="color:var(--text);">Сыйақы функциясы</td><td style="font-family:var(--mono);color:var(--accent2);">-|v_target - v|</td></tr>
+      <tr><td style="color:var(--text);">Мақсат жылдамдық</td><td style="font-family:var(--mono);color:var(--accent2);">10.0 м/с</td></tr>
+      <tr><td style="color:var(--text);">Эпизод ұзындығы</td><td style="font-family:var(--mono);color:var(--accent2);">20 қадам</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">🚀 Алгоритмді іске қосу</div>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-group">
+      <label>Алгоритмді таңдаңыз:</label>
+      <select name="algorithm">
+        <option value="PID">PID Контроллер</option>
+        <option value="PPO">PPO (Reinforcement Learning)</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">⚡ Симуляцияны іске қосу</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ PID симуляциясы аяқталды! ID: #{{ saved_id }}</div>
+<div class="metrics-grid">
+  <div class="metric-box"><div class="metric-val">{{ result.final_altitude }}м</div><div class="metric-label">Соңғы биіктік</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.final_error }}</div><div class="metric-label">Қалдық қате</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.Kp }}</div><div class="metric-label">Kp</div></div>
+  <div class="metric-box">
+    <div class="metric-val">{% if result.settled %}✓{% else %}✗{% endif %}</div>
+    <div class="metric-label">Тұрақтандырылды</div>
+  </div>
+</div>
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">📈 PID Биіктік графигі</div>
+  <div class="chart-area"><canvas id="pidChart" height="120"></canvas></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const hist = {{ result.history|safe }};
+new Chart(document.getElementById('pidChart'),{
+  type:'line',
+  data:{
+    labels: hist.map(h=>h.time+'s'),
+    datasets:[
+      {label:'Мақсат (Setpoint)',data:hist.map(h=>h.setpoint),borderColor:'#fbbf24',borderDash:[5,5],tension:0,fill:false,pointRadius:0},
+      {label:'Нақты биіктік',data:hist.map(h=>h.altitude),borderColor:'#00d4ff',tension:0.3,fill:false,pointRadius:2},
+      {label:'PID шығыс',data:hist.map(h=>h.pid_output),borderColor:'#7c3aed',tension:0.3,fill:false,pointRadius:0},
+    ]
+  },
+  options:{
+    responsive:true,
+    plugins:{legend:{labels:{color:'#94a3b8'}}},
+    scales:{
+      x:{ticks:{color:'#64748b'},grid:{color:'#1e3a5f'}},
+      y:{ticks:{color:'#64748b'},grid:{color:'#1e3a5f'}}
+    }
+  }
+});
+</script>
+
+<div class="card">
+  <div class="card-title">📋 PID деректер кестесі (алғашқы 10)</div>
+  <table>
+    <thead><tr><th>Уақыт</th><th>Setpoint</th><th>Биіктік</th><th>Қате</th><th>PID Шығыс</th></tr></thead>
+    <tbody>
+    {% for h in result.history|slice:":10" %}
+    <tr><td>{{ h.time }}с</td><td>{{ h.setpoint }}</td><td>{{ h.altitude }}</td><td>{{ h.error }}</td><td>{{ h.pid_output }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if ppo_result %}
+<div class="alert alert-success">✅ PPO симуляциясы аяқталды! ID: #{{ saved_id }}</div>
+<div class="metrics-grid">
+  <div class="metric-box"><div class="metric-val">{{ ppo_result.final_speed }}м/с</div><div class="metric-label">Соңғы жылдамдық</div></div>
+  <div class="metric-box"><div class="metric-val">{{ ppo_result.mean_reward }}</div><div class="metric-label">Орт. сыйақы</div></div>
+  <div class="metric-box"><div class="metric-val">{{ ppo_result.states|length }}</div><div class="metric-label">Эпизод ұзындығы</div></div>
+  <div class="metric-box"><div class="metric-val">PPO</div><div class="metric-label">Алгоритм</div></div>
+</div>
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">📈 PPO Оқу графигі</div>
+  <div class="chart-area"><canvas id="ppoChart" height="120"></canvas></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const states = {{ ppo_result.states|safe }};
+new Chart(document.getElementById('ppoChart'),{
+  type:'line',
+  data:{
+    labels: states.map(s=>`Қадам ${s.step}`),
+    datasets:[
+      {label:'Жылдамдық (м/с)',data:states.map(s=>s.speed),borderColor:'#00d4ff',tension:0.3,fill:false},
+      {label:'Сыйақы',data:states.map(s=>s.reward),borderColor:'#ef4444',tension:0.3,fill:false},
+    ]
+  },
+  options:{
+    responsive:true,
+    plugins:{legend:{labels:{color:'#94a3b8'}}},
+    scales:{
+      x:{ticks:{color:'#64748b'},grid:{color:'#1e3a5f'}},
+      y:{ticks:{color:'#64748b'},grid:{color:'#1e3a5f'}}
+    }
+  }
+});
+</script>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы ұшу жазбалары</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>Алгоритм</th><th>Жылдамдық</th><th>Биіктік</th><th>Қалып</th></tr></thead>
+    <tbody>
+    {% for f in recent %}
+    <tr><td>#{{ f.pk }}</td><td>{{ f.timestamp|date:"d.m.y H:i" }}</td><td>{{ f.algorithm }}</td><td>{{ f.speed }}м/с</td><td>{{ f.altitude }}м</td><td><span class="badge badge-green">{{ f.status }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/2/">← Этап 2</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 3 / 7</span>
+  <a href="/stage/4/">Этап 4: Анықтау →</a>
+</div>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 5 — Картаны құру{% endblock %}
+{% block content %}
+
+<div class="stage-header">
+  <div class="stage-number">05</div>
+  <div class="stage-info">
+    <h1>🗺️ Картаны құру (SLAM)</h1>
+    <p>FastSLAM алгоритмімен ортаның 2D/3D картасын жасау және объектілерді картаға енгізу</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">ℹ️ SLAM алгоритмі туралы</div>
+  <table>
+    <thead><tr><th>Параметр</th><th>Мән</th></tr></thead>
+    <tbody>
+      <tr><td>Алгоритм</td><td>FastSLAM (Rao-Blackwellized Particle Filter)</td></tr>
+      <tr><td>Карта түрі</td><td>2D Occupancy Grid</td></tr>
+      <tr><td>Торкөз өлшемі</td><td>15 × 15</td></tr>
+      <tr><td>Ажыратымдылық</td><td>0.5 м/px</td></tr>
+      <tr><td>Бөлшектер саны</td><td>100</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">🚀 Картаны құру</div>
+  <form method="post">
+    {% csrf_token %}
+    <p style="color:var(--text2);font-size:0.875rem;margin-bottom:1rem;">SLAM алгоритмі қоршаған ортаны сканерлеп, occupancy grid картасын жасайды.</p>
+    <button type="submit" class="btn btn-primary">⚡ Картаны жасау</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ Карта сәтті жасалды! ID: #{{ saved_id }}</div>
+
+<div class="metrics-grid">
+  <div class="metric-box"><div class="metric-val">{{ result.coverage }}%</div><div class="metric-label">Қамту аймағы</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.free_cells }}</div><div class="metric-label">Бос торкөз</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.occupied_cells }}</div><div class="metric-label">Бос емес</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.features|length }}</div><div class="metric-label">Белгілер саны</div></div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">🗺️ 2D Occupancy Grid</div>
+  <div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:flex-start;">
+    <canvas id="mapCanvas" width="420" height="420"></canvas>
+    <div>
+      <div style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:14px;height:14px;background:#0f1a30;border:1px solid var(--border);border-radius:2px;"></div> Бос кеңістік
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:14px;height:14px;background:#374151;border-radius:2px;"></div> Кедергі / Қабырға
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:14px;height:14px;background:#f59e0b;border-radius:2px;"></div> Белгіленген нысан
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:14px;height:14px;background:#00d4ff;border-radius:50%;"></div> БПЛА позициясы
+        </div>
+      </div>
+      <div class="card" style="margin:0;padding:0.75rem;">
+        <div style="font-size:0.75rem;color:var(--accent);font-weight:700;margin-bottom:0.5rem;">Анықталған нысандар:</div>
+        {% for f in result.features %}
+        <div style="font-size:0.75rem;font-family:var(--mono);color:var(--text2);padding:0.2rem 0;">
+          📍 {{ f.name }} — ({{ f.r }}, {{ f.c }})
+        </div>
+        {% endfor %}
+      </div>
+      <div style="margin-top:1rem;font-size:0.75rem;color:var(--text2);">
+        Алгоритм: <span style="color:var(--accent);">{{ result.algorithm }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const grid = {{ result.grid|safe }};
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const N = grid.length;
+const cell = canvas.width / N;
+
+for(let r=0;r<N;r++){
+  for(let c=0;c<N;c++){
+    const v = grid[r][c];
+    if(v===1) ctx.fillStyle='#374151';
+    else if(v===2) ctx.fillStyle='#f59e0b';
+    else ctx.fillStyle='#0f1a30';
+    ctx.fillRect(c*cell+1, r*cell+1, cell-2, cell-2);
+  }
+}
+
+// Grid lines
+ctx.strokeStyle='rgba(0,212,255,0.08)';
+ctx.lineWidth=0.5;
+for(let i=0;i<=N;i++){
+  ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,canvas.height);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,i*cell);ctx.lineTo(canvas.width,i*cell);ctx.stroke();
+}
+
+// UAV position dot
+ctx.fillStyle='#00d4ff';
+ctx.shadowColor='#00d4ff';ctx.shadowBlur=12;
+ctx.beginPath();ctx.arc(cell*1.5, cell*1.5, 7, 0, Math.PI*2);ctx.fill();
+ctx.shadowBlur=0;
+</script>
+
+<div class="card">
+  <div class="card-title">📊 Grid deректері (алғашқы 5 жол)</div>
+  <table>
+    <thead><tr><th>Жол</th><th>Мәліметтер (0=бос, 1=кедергі, 2=нысан)</th></tr></thead>
+    <tbody>
+    {% for row in result.grid|slice:":5" %}
+    <tr>
+      <td>{{ forloop.counter0 }}</td>
+      <td style="font-family:var(--mono);font-size:0.75rem;letter-spacing:2px;">
+        {% for cell in row %}
+        <span style="color:{% if cell == 1 %}#ef4444{% elif cell == 2 %}#f59e0b{% else %}#1e3a5f{% endif %};">{{ cell }}</span>
+        {% endfor %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы карталар</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>Тип</th><th>Алгоритм</th><th>Белгілер</th><th>Қамту</th></tr></thead>
+    <tbody>
+    {% for m in recent %}
+    <tr><td>#{{ m.pk }}</td><td>{{ m.timestamp|date:"d.m.y H:i" }}</td><td>{{ m.map_type }}</td><td>{{ m.algorithm }}</td><td>{{ m.feature_count }}</td><td>{{ m.coverage_area }}%</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/4/">← Этап 4</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 5 / 7</span>
+  <a href="/stage/6/">Этап 6: Координат →</a>
+</div>
+{% endblock %}

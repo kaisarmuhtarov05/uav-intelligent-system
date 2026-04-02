@@ -1,0 +1,159 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 4 — Объектілерді анықтау{% endblock %}
+{% block content %}
+<style>
+#detectionCanvas { border:1px solid var(--border); border-radius:8px; background:#0f1a30; }
+</style>
+
+<div class="stage-header">
+  <div class="stage-number">04</div>
+  <div class="stage-info">
+    <h1>👁️ Объектілерді анықтау</h1>
+    <p>YOLOv8 нейрондық желісімен камерадан объектілерді тану және кедергілерді табу</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">🧠 YOLOv8 Модель ақпараты</div>
+  <table>
+    <thead><tr><th>Параметр</th><th>Мән</th></tr></thead>
+    <tbody>
+      <tr><td>Модель</td><td>YOLOv8n (nano)</td></tr>
+      <tr><td>Кіріс өлшемі</td><td>640 × 480</td></tr>
+      <tr><td>Кластар саны</td><td>6 (ағаш, ғимарат, көлік, адам, кедергі, дала)</td></tr>
+      <tr><td>Сенімділік шегі</td><td>0.72</td></tr>
+      <tr><td>NMS IOU шегі</td><td>0.45</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">🚀 Детекцияны іске қосу</div>
+  <form method="post">
+    {% csrf_token %}
+    <p style="color:var(--text2);font-size:0.875rem;margin-bottom:1rem;">YOLOv8 моделі симуляцияланған камера кадрынан объектілерді анықтайды.</p>
+    <button type="submit" class="btn btn-primary">⚡ Объектілерді анықтау</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ {{ result.total }} объект анықталды! {{ result.obstacles }} кедергі табылды.</div>
+
+<div class="metrics-grid">
+  <div class="metric-box"><div class="metric-val">{{ result.total }}</div><div class="metric-label">Барлық объект</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.obstacles }}</div><div class="metric-label">Кедергілер</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.fps }} FPS</div><div class="metric-label">Өңдеу жылдамдығы</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.model }}</div><div class="metric-label">Модель</div></div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">🎯 Детекция нәтижесі (Bounding Boxes)</div>
+  <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
+    <canvas id="detectionCanvas" width="640" height="480"></canvas>
+    <div style="flex:1;min-width:200px;">
+      <table>
+        <thead><tr><th>#</th><th>Класс</th><th>Сенімділік</th><th>Кедергі?</th></tr></thead>
+        <tbody>
+        {% for d in result.detections %}
+        <tr>
+          <td>{{ d.id }}</td>
+          <td><span style="color:{{ d.color }};font-weight:700;">{{ d.class }}</span></td>
+          <td>{{ d.confidence }}</td>
+          <td>{% if d.is_obstacle %}<span class="badge badge-red">⚠️ Иә</span>{% else %}<span class="badge badge-green">✓ Жоқ</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const detections = {{ result.detections|safe }};
+const canvas = document.getElementById('detectionCanvas');
+const ctx = canvas.getContext('2d');
+
+// Background
+ctx.fillStyle = '#0a1020';
+ctx.fillRect(0,0,640,480);
+
+// Grid lines
+ctx.strokeStyle = 'rgba(0,212,255,0.05)';
+ctx.lineWidth = 1;
+for(let i=0;i<640;i+=40){ ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,480);ctx.stroke(); }
+for(let i=0;i<480;i+=40){ ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(640,i);ctx.stroke(); }
+
+detections.forEach(d => {
+  const {x,y,w,h} = d.bbox;
+  const color = d.color;
+  // Box
+  ctx.strokeStyle = color;
+  ctx.lineWidth = d.is_obstacle ? 3 : 2;
+  ctx.strokeRect(x,y,w,h);
+  // Fill semi-transparent
+  ctx.fillStyle = color+'22';
+  ctx.fillRect(x,y,w,h);
+  // Label background
+  const label = `${d.class} ${(d.confidence*100).toFixed(0)}%`;
+  ctx.font = 'bold 11px monospace';
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y-18, tw+8, 18);
+  // Label text
+  ctx.fillStyle = '#000';
+  ctx.fillText(label, x+4, y-4);
+  // Obstacle warning
+  if(d.is_obstacle){
+    ctx.strokeStyle='#ef4444';ctx.lineWidth=1;
+    ctx.setLineDash([4,4]);
+    ctx.strokeRect(x-4,y-4,w+8,h+8);
+    ctx.setLineDash([]);
+  }
+});
+</script>
+
+<div class="card">
+  <div class="card-title">📍 Объект координаттары (GPS)</div>
+  <table>
+    <thead><tr><th>#</th><th>Класс</th><th>Ені (lat)</th><th>Бойлам (lon)</th><th>BBox (x,y,w,h)</th></tr></thead>
+    <tbody>
+    {% for d in result.detections %}
+    <tr>
+      <td>{{ d.id }}</td>
+      <td style="color:{{ d.color }};">{{ d.class }}</td>
+      <td>{{ d.coord_lat }}</td>
+      <td>{{ d.coord_lon }}</td>
+      <td style="font-family:var(--mono);font-size:0.75rem;">({{ d.bbox.x }},{{ d.bbox.y }},{{ d.bbox.w }},{{ d.bbox.h }})</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы анықтаулар</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>Тип</th><th>Сенімділік</th><th>Кедергі</th></tr></thead>
+    <tbody>
+    {% for d in recent %}
+    <tr>
+      <td>#{{ d.pk }}</td>
+      <td>{{ d.timestamp|date:"d.m.y H:i" }}</td>
+      <td>{{ d.get_object_type_display }}</td>
+      <td>{{ d.confidence }}</td>
+      <td>{% if d.is_obstacle %}<span class="badge badge-red">⚠️</span>{% else %}<span class="badge badge-green">✓</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/3/">← Этап 3</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 4 / 7</span>
+  <a href="/stage/5/">Этап 5: Карта →</a>
+</div>
+{% endblock %}

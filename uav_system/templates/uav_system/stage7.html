@@ -1,0 +1,236 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 7 — Шешім қабылдау{% endblock %}
+{% block content %}
+<style>
+#ndviCanvas { border:1px solid var(--border); border-radius:8px; }
+.decision-box {
+  padding: 1.5rem;
+  border-radius: 12px;
+  text-align: center;
+  border: 2px solid;
+}
+.rule-row { display:flex; justify-content:space-between; align-items:center; padding:0.4rem 0; border-bottom:1px solid var(--border); font-size:0.8rem; }
+.rule-row:last-child { border:none; }
+</style>
+
+<div class="stage-header">
+  <div class="stage-number">07</div>
+  <div class="stage-info">
+    <h1>🧠 Шешім қабылдау + NDVI</h1>
+    <p>NDVI есептеу, өсімдік жағдайын бағалау және Fuzzy Logic негізінде интеллектуалды шешім қабылдау</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">ℹ️ NDVI формуласы</div>
+  <div style="text-align:center;padding:1rem;">
+    <div style="font-family:var(--mono);font-size:1.3rem;color:var(--accent);background:var(--bg3);display:inline-block;padding:0.75rem 2rem;border-radius:10px;border:1px solid var(--border);">
+      NDVI = (NIR − RED) / (NIR + RED)
+    </div>
+    <p style="color:var(--text2);font-size:0.8rem;margin-top:0.75rem;">NIR = Жақын инфрақызыл диапазон &nbsp;|&nbsp; RED = Қызыл диапазон</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">🔬 Параметрлерді енгізіңіз</div>
+  <form method="post">
+    {% csrf_token %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1rem;">
+      <div class="form-group">
+        <label>NIR мәні (0.0 – 1.0)</label>
+        <input type="number" name="nir" step="0.01" min="0" max="1" value="{{ default_nir }}">
+      </div>
+      <div class="form-group">
+        <label>RED мәні (0.0 – 1.0)</label>
+        <input type="number" name="red" step="0.01" min="0" max="1" value="{{ default_red }}">
+      </div>
+      <div class="form-group">
+        <label>Батарея деңгейі (%)</label>
+        <input type="number" name="battery" step="1" min="0" max="100" value="{{ default_battery }}">
+      </div>
+      <div class="form-group">
+        <label>Кедергі анықталды?</label>
+        <label style="display:flex;align-items:center;gap:0.5rem;margin-top:0.5rem;cursor:pointer;">
+          <input type="checkbox" name="obstacle" style="width:18px;height:18px;accent-color:var(--accent);">
+          <span style="color:var(--text);">Иә, кедергі бар</span>
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">⚡ Талдау жүргізу</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ Талдау аяқталды! Шешім: <strong>{{ result.decision.decision }}</strong> — ID: #{{ saved_id }}</div>
+
+<div class="metrics-grid">
+  <div class="metric-box">
+    <div class="metric-val" style="color:{{ result.vegetation_color }};">{{ result.ndvi }}</div>
+    <div class="metric-label">NDVI мәні</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">{{ result.nir }}</div>
+    <div class="metric-label">NIR</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">{{ result.red }}</div>
+    <div class="metric-label">RED</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">{{ result.predicted_yield }} т/га</div>
+    <div class="metric-label">Болжам өнімділік</div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem;">
+  <div class="decision-box" style="border-color:{{ result.vegetation_color }};background:{{ result.vegetation_color }}11;">
+    <div style="font-size:2rem;">🌿</div>
+    <div style="font-size:0.8rem;color:var(--text2);margin:0.25rem 0;">Өсімдік жағдайы</div>
+    <div style="font-size:1.1rem;font-weight:700;color:{{ result.vegetation_color }};">{{ result.vegetation_label }}</div>
+    <div style="margin-top:0.75rem;">
+      <div class="progress-bar">
+        <div class="progress-fill" style="width:{{ result.ndvi|floatformat:0 }}%;background:{{ result.vegetation_color }};"></div>
+      </div>
+      <div style="font-size:0.7rem;color:var(--text2);margin-top:0.3rem;">NDVI: {{ result.ndvi }} / 1.0</div>
+    </div>
+  </div>
+
+  <div class="decision-box" style="border-color:#00d4ff;background:#00d4ff11;">
+    <div style="font-size:2rem;">🤖</div>
+    <div style="font-size:0.8rem;color:var(--text2);margin:0.25rem 0;">Жүйе шешімі</div>
+    <div style="font-size:1.1rem;font-weight:700;color:#00d4ff;">
+      {% if result.decision.decision == 'continue' %}✈️ Ұшуды жалғастыру
+      {% elif result.decision.decision == 'avoid' %}↩️ Кедергіні айналып өту
+      {% elif result.decision.decision == 'land' %}🛬 Қону
+      {% elif result.decision.decision == 'return' %}🔙 Базаға оралу
+      {% elif result.decision.decision == 'hover' %}🚁 Қалықтау
+      {% elif result.decision.decision == 'treat' %}💊 Аймақты өңдеу
+      {% endif %}
+    </div>
+    <div style="font-size:0.8rem;color:var(--text2);margin-top:0.5rem;">{{ result.decision.reasoning }}</div>
+    <div style="font-size:0.75rem;color:#fbbf24;margin-top:0.25rem;">Сенімділік: {{ result.decision.confidence }}</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">⚖️ Fuzzy Logic ережелері</div>
+  {% for rule in result.decision.all_rules %}
+  <div class="rule-row">
+    <span style="color:var(--text);">{{ rule.1 }}</span>
+    <div style="display:flex;align-items:center;gap:0.75rem;">
+      <span style="font-family:var(--mono);font-size:0.8rem;color:var(--accent);">{{ rule.0 }}</span>
+      <span style="font-family:var(--mono);color:#fbbf24;">conf={{ rule.2 }}</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-title">🗺️ NDVI Карта (симуляция)</div>
+  <div style="display:flex;gap:1.5rem;align-items:flex-start;flex-wrap:wrap;">
+    <canvas id="ndviCanvas" width="360" height="360"></canvas>
+    <div>
+      <div style="font-size:0.8rem;color:var(--text2);margin-bottom:0.75rem;">Түс шкаласы:</div>
+      <div style="display:flex;flex-direction:column;gap:0.4rem;">
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#3b82f6;border-radius:2px;"></div> Су / Мұз (NDVI &lt; -0.1)
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#d97706;border-radius:2px;"></div> Жалаң жер (0–0.1)
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#fbbf24;border-radius:2px;"></div> Сирек өсімдік (0.1–0.2)
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#84cc16;border-radius:2px;"></div> Орташа (0.2–0.4)
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#22c55e;border-radius:2px;"></div> Жақсы (0.4–0.6)
+        </div>
+        <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.75rem;color:var(--text2);">
+          <div style="width:20px;height:12px;background:#15803d;border-radius:2px;"></div> Тығыз орман (&gt;0.6)
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ndviMap = {{ result.ndvi_map|safe }};
+const canvas = document.getElementById('ndviCanvas');
+const ctx = canvas.getContext('2d');
+const N = ndviMap.length;
+const cell = canvas.width / N;
+
+function ndviColor(v){
+  if(v<-0.1) return '#3b82f6';
+  if(v<0.1)  return '#d97706';
+  if(v<0.2)  return '#fbbf24';
+  if(v<0.4)  return '#84cc16';
+  if(v<0.6)  return '#22c55e';
+  return '#15803d';
+}
+
+for(let r=0;r<N;r++){
+  for(let c=0;c<N;c++){
+    ctx.fillStyle = ndviColor(ndviMap[r][c]);
+    ctx.fillRect(c*cell,r*cell,cell,cell);
+    ctx.fillStyle='rgba(0,0,0,0.15)';
+    ctx.fillRect(c*cell,r*cell,cell,cell);
+  }
+}
+// Label
+ctx.fillStyle='rgba(0,0,0,0.6)';
+ctx.fillRect(4,canvas.height-26,100,22);
+ctx.fillStyle='#fff';
+ctx.font='bold 11px monospace';
+const ndviVal = {{ result.ndvi }};
+ctx.fillText(`NDVI: ${ndviVal}`, 8, canvas.height-10);
+</script>
+
+<div class="card">
+  <div class="card-title">📊 NDVI Деректер кестесі (алғашқы 3 жол)</div>
+  <table>
+    <thead><tr><th>Жол/Баған</th>{% for j in result.ndvi_map.0 %}<th>{{ forloop.counter0 }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in result.ndvi_map|slice:":3" %}
+    <tr>
+      <td>{{ forloop.counter0 }}</td>
+      {% for cell in row %}
+      <td style="font-size:0.65rem;font-family:var(--mono);
+        color:{% if cell < 0.2 %}#d97706{% elif cell < 0.4 %}#84cc16{% else %}#22c55e{% endif %};">{{ cell }}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы шешімдер</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>NDVI</th><th>Шешім</th><th>Өсімдік</th><th>Сенімділік</th></tr></thead>
+    <tbody>
+    {% for d in recent %}
+    <tr>
+      <td>#{{ d.pk }}</td>
+      <td>{{ d.timestamp|date:"d.m.y H:i" }}</td>
+      <td>{{ d.ndvi_value }}</td>
+      <td><span class="badge badge-blue">{{ d.get_decision_display }}</span></td>
+      <td>{{ d.vegetation_health }}</td>
+      <td>{{ d.confidence }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/6/">← Этап 6</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 7 / 7</span>
+  <a href="/">🏠 Басты бетке →</a>
+</div>
+{% endblock %}

@@ -1,0 +1,152 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 6 — Координат түрлендіру{% endblock %}
+{% block content %}
+
+<div class="stage-header">
+  <div class="stage-number">06</div>
+  <div class="stage-info">
+    <h1>📐 Координаттарды өзгерту</h1>
+    <p>WGS84 GPS координаттарын ECEF, UTM және жергілікті ENU жүйелеріне түрлендіру</p>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title" style="font-size:0.8rem;">🌍 WGS84</div>
+    <p style="font-size:0.75rem;color:var(--text2);">GPS координаттар — глобалды эллипсоид жүйесі. БПЛА мен спутник деректері осы жүйеде келеді.</p>
+  </div>
+  <div class="card">
+    <div class="card-title" style="font-size:0.8rem;">📍 UTM</div>
+    <p style="font-size:0.75rem;color:var(--text2);">Universal Transverse Mercator — Алматы үшін 43-аймақ. Картографияда кеңінен қолданылады.</p>
+  </div>
+  <div class="card">
+    <div class="card-title" style="font-size:0.8rem;">📏 ENU</div>
+    <p style="font-size:0.75rem;color:var(--text2);">East-North-Up жергілікті жүйе. БПЛА навигациясы мен маршрут есептеулерінде қолданылады.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">🚀 Координатты түрлендіру</div>
+  <form method="post">
+    {% csrf_token %}
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;">
+      <div class="form-group">
+        <label>Ендік (Latitude, °)</label>
+        <input type="number" name="lat" step="0.000001" value="{{ default_lat }}" min="-90" max="90">
+      </div>
+      <div class="form-group">
+        <label>Бойлам (Longitude, °)</label>
+        <input type="number" name="lon" step="0.000001" value="{{ default_lon }}" min="-180" max="180">
+      </div>
+      <div class="form-group">
+        <label>Биіктік (Altitude, м)</label>
+        <input type="number" name="alt" step="0.1" value="{{ default_alt }}">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">⚡ Түрлендіру</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ Координаттар сәтті түрлендірілді! ID: #{{ saved_id }}</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem;">
+
+  <div class="card">
+    <div class="card-title">📥 Кіріс (WGS84)</div>
+    <table>
+      <tr><td>Ендік (lat)</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.input.lat }}°</td></tr>
+      <tr><td>Бойлам (lon)</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.input.lon }}°</td></tr>
+      <tr><td>Биіктік (alt)</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.input.alt }} м</td></tr>
+      <tr><td>Жүйе</td><td style="font-family:var(--mono);color:#22c55e;">WGS84</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🌐 ECEF (Earth-Centered)</div>
+    <table>
+      <tr><td>X</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.ecef.X }} м</td></tr>
+      <tr><td>Y</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.ecef.Y }} м</td></tr>
+      <tr><td>Z</td><td style="font-family:var(--mono);color:var(--accent);">{{ result.ecef.Z }} м</td></tr>
+      <tr><td>Орталық</td><td style="font-family:var(--mono);color:#22c55e;">Жер орталығы</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📍 UTM (Zone {{ result.utm.zone }}N)</div>
+    <table>
+      <tr><td>Easting</td><td style="font-family:var(--mono);color:var(--accent2);">{{ result.utm.easting }} м</td></tr>
+      <tr><td>Northing</td><td style="font-family:var(--mono);color:var(--accent2);">{{ result.utm.northing }} м</td></tr>
+      <tr><td>Аймақ</td><td style="font-family:var(--mono);color:var(--accent2);">{{ result.utm.zone }}N</td></tr>
+      <tr><td>Проекция</td><td style="font-family:var(--mono);color:#22c55e;">Transverse Mercator</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📏 Жергілікті ENU</div>
+    <table>
+      <tr><td>X (Шығыс)</td><td style="font-family:var(--mono);color:#10b981;">{{ result.local_enu.x }} м</td></tr>
+      <tr><td>Y (Солтүстік)</td><td style="font-family:var(--mono);color:#10b981;">{{ result.local_enu.y }} м</td></tr>
+      <tr><td>Z (Жоғары)</td><td style="font-family:var(--mono);color:#10b981;">{{ result.local_enu.z }} м</td></tr>
+      <tr><td>Дәлдік</td><td style="font-family:var(--mono);color:#22c55e;">±{{ result.accuracy }} м</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">🔄 Түрлендіру схемасы</div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:1rem;flex-wrap:wrap;padding:1rem;">
+    <div style="background:var(--bg3);border:2px solid #6366f1;border-radius:10px;padding:1rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.2rem;">🛰️</div>
+      <div style="font-size:0.75rem;font-weight:700;color:#6366f1;">WGS84</div>
+      <div style="font-size:0.65rem;color:var(--text2);">{{ result.input.lat }}°</div>
+    </div>
+    <div style="color:var(--accent);font-size:1.5rem;">→</div>
+    <div style="background:var(--bg3);border:2px solid #00d4ff;border-radius:10px;padding:1rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.2rem;">🌐</div>
+      <div style="font-size:0.75rem;font-weight:700;color:#00d4ff;">ECEF</div>
+      <div style="font-size:0.65rem;color:var(--text2);">X={{ result.ecef.X|floatformat:0 }}</div>
+    </div>
+    <div style="color:var(--accent);font-size:1.5rem;">→</div>
+    <div style="background:var(--bg3);border:2px solid #7c3aed;border-radius:10px;padding:1rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.2rem;">📍</div>
+      <div style="font-size:0.75rem;font-weight:700;color:#7c3aed;">UTM</div>
+      <div style="font-size:0.65rem;color:var(--text2);">{{ result.utm.zone }}N</div>
+    </div>
+    <div style="color:var(--accent);font-size:1.5rem;">→</div>
+    <div style="background:var(--bg3);border:2px solid #10b981;border-radius:10px;padding:1rem;text-align:center;min-width:110px;">
+      <div style="font-size:1.2rem;">📏</div>
+      <div style="font-size:0.75rem;font-weight:700;color:#10b981;">ENU</div>
+      <div style="font-size:0.65rem;color:var(--text2);">x={{ result.local_enu.x }}м</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы түрлендірулер</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>Кіріс (lat,lon)</th><th>ENU X</th><th>ENU Y</th><th>Дәлдік</th></tr></thead>
+    <tbody>
+    {% for c in recent %}
+    <tr>
+      <td>#{{ c.pk }}</td>
+      <td>{{ c.timestamp|date:"d.m.y H:i" }}</td>
+      <td>{{ c.input_lat|floatformat:4 }}, {{ c.input_lon|floatformat:4 }}</td>
+      <td>{{ c.output_x }}</td>
+      <td>{{ c.output_y }}</td>
+      <td>±{{ c.accuracy_meters }}м</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/5/">← Этап 5</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 6 / 7</span>
+  <a href="/stage/7/">Этап 7: Шешім →</a>
+</div>
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 1 — Деректерді жинау{% endblock %}
+{% block content %}
+<style>
+.data-stream { font-family: var(--mono); font-size: 0.78rem; color: #22c55e; background: #020b02; border: 1px solid #14532d; border-radius: 8px; padding: 1rem; max-height: 200px; overflow-y: auto; }
+.data-row { display: flex; gap: 1rem; padding: 0.2rem 0; border-bottom: 1px solid rgba(20,83,45,0.3); }
+.data-key { color: #86efac; min-width: 80px; }
+.pipeline-steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 1rem; margin-top: 1rem; }
+.pipe-step { background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; text-align: center; }
+.pipe-step .icon { font-size: 1.5rem; }
+.pipe-step h3 { font-size: 0.85rem; font-weight: 700; color: var(--text); margin: 0.4rem 0 0.2rem; }
+.pipe-step p { font-size: 0.75rem; color: var(--text2); }
+</style>
+
+<div class="stage-header">
+  <div class="stage-number">01</div>
+  <div class="stage-info">
+    <h1>📡 Деректерді жинау және өңдеу</h1>
+    <p>Камера, GPS және сенсор деректерін жинау, Калман фильтрімен шуды жою, нормализациялау</p>
+  </div>
+</div>
+
+<!-- Pipeline steps -->
+<div class="card">
+  <div class="card-title">⚙️ Өңдеу кезеңдері</div>
+  <div class="pipeline-steps">
+    <div class="pipe-step">
+      <div class="icon">📷</div>
+      <h3>Деректерді жинау</h3>
+      <p>Камера ағыны, GPS, сенсор деректері</p>
+    </div>
+    <div class="pipe-step">
+      <div class="icon">🔧</div>
+      <h3>Калман фильтрі</h3>
+      <p>Шуды жою (noise reduction)</p>
+    </div>
+    <div class="pipe-step">
+      <div class="icon">📊</div>
+      <h3>Нормализация</h3>
+      <p>Min-Max масштабтау [0, 1]</p>
+    </div>
+  </div>
+</div>
+
+<!-- Input source info -->
+<div class="card">
+  <div class="card-title">📥 Кіріс деректер көздері</div>
+  <table>
+    <thead><tr><th>Дереккөз</th><th>Параметр</th><th>Мән</th><th>Қалып</th></tr></thead>
+    <tbody>
+      <tr><td>📷 Камера</td><td>Ажыратымдылық</td><td>1920×1080</td><td><span class="badge badge-green">Белсенді</span></td></tr>
+      <tr><td>🛰️ GPS</td><td>Координаттар</td><td>43.239°N, 76.890°E</td><td><span class="badge badge-green">Белсенді</span></td></tr>
+      <tr><td>🗺️ Карта</td><td>Масштаб</td><td>1:10000</td><td><span class="badge badge-blue">Жүктелді</span></td></tr>
+      <tr><td>🎯 Мақсат</td><td>Координат</td><td>43.250°N, 76.900°E</td><td><span class="badge badge-yellow">Күтуде</span></td></tr>
+      <tr><td>📡 ИМБ</td><td>Акселерометр</td><td>9-DOF</td><td><span class="badge badge-green">Белсенді</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Run form -->
+<div class="card">
+  <div class="card-title">🚀 Деректерді өңдеу</div>
+  <form method="post">
+    {% csrf_token %}
+    <p style="color:var(--text2); font-size:0.875rem; margin-bottom:1rem;">
+      Батырманы басыңыз — жүйе 50 GPS өлшемін генерациялайды, Калман фильтрімен өңдейді және нормализациялайды.
+    </p>
+    <button type="submit" class="btn btn-primary">⚡ Деректерді өңдеу</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ Деректер сәтті өңделді! Жазба #{{ saved_id }} сақталды.</div>
+
+<div class="metrics-grid">
+  <div class="metric-box">
+    <div class="metric-val">{{ result.raw_count }}</div>
+    <div class="metric-label">Жиналған нүкте</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">{{ result.filtered_count }}</div>
+    <div class="metric-label">Фильтрленген</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">{{ result.noise_reduction }}%</div>
+    <div class="metric-label">Шу азаюы</div>
+  </div>
+  <div class="metric-box">
+    <div class="metric-val">✓</div>
+    <div class="metric-label">Нормализация</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">📋 Бастапқы деректер (алғашқы 5)</div>
+  <table>
+    <thead><tr><th>#</th><th>Ені (lat)</th><th>Бойлам (lon)</th><th>Биіктік (alt)</th><th>Шу деңгейі</th></tr></thead>
+    <tbody>
+      {% for r in result.sample_raw %}
+      <tr><td>{{ forloop.counter }}</td><td>{{ r.lat }}</td><td>{{ r.lon }}</td><td>{{ r.alt }}</td><td>{{ r.noise }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">🔧 Фильтрленген деректер (Калман)</div>
+  <table>
+    <thead><tr><th>#</th><th>Ені (lat)</th><th>Бойлам (lon)</th><th>Биіктік</th><th>Қалдық шу</th></tr></thead>
+  <tbody>
+    {% for r in result.sample_filtered %}
+    <tr><td>{{ forloop.counter }}</td><td>{{ r.lat }}</td><td>{{ r.lon }}</td><td>{{ r.alt }}</td><td>{{ r.noise }}</td></tr>
+    {% endfor %}
+  </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">📊 Нормализацияланған деректер [0,1]</div>
+  <table>
+    <thead><tr><th>#</th><th>lat (нақты)</th><th>lon (нақты)</th><th>norm_lat</th><th>norm_lon</th></tr></thead>
+    <tbody>
+    {% for r in result.sample_normalized %}
+    <tr><td>{{ forloop.counter }}</td><td>{{ r.lat }}</td><td>{{ r.lon }}</td><td>{{ r.norm_lat }}</td><td>{{ r.norm_lon }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">📈 Калман фильтрі — Шу азаюы</div>
+  <div class="chart-area">
+    <canvas id="noiseChart" height="100"></canvas>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const rawData = {{ result.sample_raw|safe }};
+const filtData = {{ result.sample_filtered|safe }};
+const labels = rawData.map((_,i) => `#${i+1}`);
+new Chart(document.getElementById('noiseChart'), {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [
+      { label: 'Бастапқы шу', data: rawData.map(d=>d.noise), borderColor: '#ef4444', tension: 0.4, fill: false },
+      { label: 'Фильтрленген', data: filtData.map(d=>d.noise), borderColor: '#22c55e', tension: 0.4, fill: false },
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Exo 2' } } } },
+    scales: {
+      x: { ticks: { color: '#64748b' }, grid: { color: '#1e3a5f' } },
+      y: { ticks: { color: '#64748b' }, grid: { color: '#1e3a5f' } }
+    }
+  }
+});
+</script>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы жазбалар</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>GPS</th><th>Шу азаюы</th><th>Қалып</th></tr></thead>
+    <tbody>
+    {% for r in recent %}
+    <tr>
+      <td>#{{ r.pk }}</td>
+      <td>{{ r.timestamp|date:"d.m.y H:i" }}</td>
+      <td>{{ r.gps_latitude|floatformat:4 }}, {{ r.gps_longitude|floatformat:4 }}</td>
+      <td>{{ r.noise_level }}%</td>
+      <td>{% if r.is_filtered %}<span class="badge badge-green">✓ Фильтрленді</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/">← Басты бет</a>
+  <span style="color:var(--text2); font-size:0.875rem;">Этап 1 / 7</span>
+  <a href="/stage/2/">Этап 2: Траектория →</a>
+</div>
+{% endblock %}

@@ -1,0 +1,127 @@
+{% extends 'uav_system/base.html' %}
+{% block title %}Этап 2 — Траекторияны генерациялау{% endblock %}
+{% block content %}
+<style>
+#gridCanvas { border: 1px solid var(--border); border-radius: 8px; cursor: crosshair; }
+.legend-item { display:flex; align-items:center; gap:0.4rem; font-size:0.75rem; color:var(--text2); }
+.legend-box { width:14px; height:14px; border-radius:3px; }
+</style>
+
+<div class="stage-header">
+  <div class="stage-number">02</div>
+  <div class="stage-info">
+    <h1>🗺️ Траекторияны генерациялау</h1>
+    <p>A* алгоритмімен кедергілерді айналып өтетін оптималды маршрутты есептеу</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">ℹ️ Алгоритм туралы</div>
+  <table>
+    <thead><tr><th>Параметр</th><th>Мән</th></tr></thead>
+    <tbody>
+      <tr><td>Алгоритм</td><td>A* (A-star)</td></tr>
+      <tr><td>Эвристика</td><td>Манхэттен қашықтығы</td></tr>
+      <tr><td>Тор өлшемі</td><td>20 × 20</td></tr>
+      <tr><td>Бастапқы нүкте</td><td>(0, 0) — солтүстік-батыс</td></tr>
+      <tr><td>Соңғы нүкте</td><td>(19, 19) — оңтүстік-шығыс</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">🚀 Траекторияны есептеу</div>
+  <form method="post">
+    {% csrf_token %}
+    <p style="color:var(--text2);font-size:0.875rem;margin-bottom:1rem;">A* алгоритмі 20×20 тордағы кедергілерді айналып өтіп, оптималды маршрутты табады.</p>
+    <button type="submit" class="btn btn-primary">⚡ Маршрутты есептеу</button>
+  </form>
+</div>
+
+{% if result %}
+<div class="alert alert-success">✅ Маршрут сәтті есептелді! #{{ saved_id }} сақталды.</div>
+
+<div class="metrics-grid">
+  <div class="metric-box"><div class="metric-val">{{ result.path_length }}</div><div class="metric-label">Жол ұзындығы</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.total_distance }} км</div><div class="metric-label">Жалпы қашықтық</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.estimated_time }} мин</div><div class="metric-label">Болжам уақыты</div></div>
+  <div class="metric-box"><div class="metric-val">{{ result.obstacles_count }}</div><div class="metric-label">Кедергілер саны</div></div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">🗺️ Маршрут картасы</div>
+  <div style="display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;">
+    <canvas id="gridCanvas" width="420" height="420"></canvas>
+    <div style="flex:1;min-width:200px;">
+      <div style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem;">
+        <div class="legend-item"><div class="legend-box" style="background:#1e3a5f;"></div> Бос торкөз</div>
+        <div class="legend-item"><div class="legend-box" style="background:#374151;"></div> Кедергі</div>
+        <div class="legend-item"><div class="legend-box" style="background:#7c3aed;"></div> Маршрут (A*)</div>
+        <div class="legend-item"><div class="legend-box" style="background:#22c55e;"></div> Бастапқы нүкте</div>
+        <div class="legend-item"><div class="legend-box" style="background:#ef4444;"></div> Мақсат нүкте</div>
+      </div>
+      <div class="card" style="margin:0;padding:0.75rem;">
+        <div style="font-size:0.75rem;color:var(--text2);">Алғашқы 8 нүкте:</div>
+        {% for wp in result.waypoints|slice:":8" %}
+        <div style="font-size:0.75rem;font-family:var(--mono);color:var(--accent);padding:0.2rem 0;">
+          {{ forloop.counter }}. {{ wp.lat }}, {{ wp.lon }}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const grid = {{ result.grid|safe }};
+const path = {{ result.path|safe }};
+const canvas = document.getElementById('gridCanvas');
+const ctx = canvas.getContext('2d');
+const N = grid.length;
+const cell = canvas.width / N;
+
+// Draw grid
+for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+  ctx.fillStyle = grid[r][c] === 1 ? '#374151' : '#0f1a30';
+  ctx.fillRect(c*cell, r*cell, cell-1, cell-1);
+}
+// Draw path
+path.forEach(([r,c], i) => {
+  const t = i / path.length;
+  ctx.fillStyle = `hsl(${260 + t*60}, 80%, 60%)`;
+  ctx.fillRect(c*cell+1, r*cell+1, cell-3, cell-3);
+});
+// Start / End
+if(path.length>0){
+  let [sr,sc]=path[0]; ctx.fillStyle='#22c55e'; ctx.fillRect(sc*cell+1,sr*cell+1,cell-3,cell-3);
+  let [er,ec]=path[path.length-1]; ctx.fillStyle='#ef4444'; ctx.fillRect(ec*cell+1,er*cell+1,cell-3,cell-3);
+}
+</script>
+{% endif %}
+
+{% if recent %}
+<div class="card">
+  <div class="card-title">🕒 Соңғы траекториялар</div>
+  <table>
+    <thead><tr><th>ID</th><th>Уақыт</th><th>Алгоритм</th><th>Қашықтық</th><th>Кедергілер</th></tr></thead>
+    <tbody>
+    {% for t in recent %}
+    <tr>
+      <td>#{{ t.pk }}</td>
+      <td>{{ t.timestamp|date:"d.m.y H:i" }}</td>
+      <td>{{ t.algorithm_used }}</td>
+      <td>{{ t.total_distance }} км</td>
+      <td>{{ t.obstacles_avoided }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="stage-nav">
+  <a href="/stage/1/">← Этап 1</a>
+  <span style="color:var(--text2);font-size:0.875rem;">Этап 2 / 7</span>
+  <a href="/stage/3/">Этап 3: Басқару →</a>
+</div>
+{% endblock %}
